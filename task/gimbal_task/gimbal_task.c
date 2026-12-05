@@ -33,12 +33,17 @@ void gimbal_task(void* argument) {
   gimbal_speed_pid_init();
   LOG_INFO("云台任务", "云台 PID 已初始化");
 
-  /* 主控制循环 */
+  /* 主控制循环：对齐偶数 tick（2 ms 周期），与共享 CAN1 的发射任务错开 1 ms。 */
+  TickType_t last_wake_tick = xTaskGetTickCount();
+  if ((last_wake_tick & 1U) != 0U) {
+    vTaskDelayUntil(&last_wake_tick, pdMS_TO_TICKS(1U));
+  }
+
   while (1) {
     /* 执行云台模式控制（根据遥控器状态） */
     Gimbal_Mode();
 
-    /* 2ms 控制周期 */
-    vTaskDelay(pdMS_TO_TICKS(2U));
+    /* 2ms 固定周期 */
+    vTaskDelayUntil(&last_wake_tick, pdMS_TO_TICKS(2U));
   }
 }

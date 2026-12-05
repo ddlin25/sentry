@@ -4,22 +4,21 @@
  */
 #pragma once
 
+#include "bsp_can.h"
+#include "dj_motor_ctrl.h"
 #include "pid_device.h"
 
-/** 初始化云台总线与电机（须在 CAN Start 之前调用）。 */
-err_t gimbal_control_init(void);
+/** 在 CAN 启动前注册小 yaw GM6020、CAN1 pitch DM4310 与 CAN2 大 yaw DM4310。 */
+err_t gimbal_control_init(dj_motor_bus_t* can1_motor_bus,
+                          STM32CAN_t* can1,
+                          STM32CAN_t* can2);
 
-/**
- * @brief 初始化云台电机速度环 PID 参数
- */
+/** 初始化小 yaw 原有 PID 与 pitch 独立位置 PID。 */
 void gimbal_speed_pid_init(void);
 
-/** 公共 PID 设备：0=YAW，1=PITCH；越界返回 NULL。
- *  控制前须完成 gimbal_control_init 和 gimbal_speed_pid_init。 */
+/** 获取小 yaw 的 PID 设备：索引 0 返回设备，其他索引返回 NULL。
+ *  调用前须完成 gimbal_control_init() 和 gimbal_speed_pid_init()。 */
 pid_device_t* gimbal_get_pid_device(uint8_t motor_index);
 
-/**
- * @brief 云台模式控制主函数
- * @details 根据遥控器状态执行对应的云台控制逻辑
- */
+/** 执行一轮 DR16 云台控制。 */
 void Gimbal_Mode(void);

@@ -110,6 +110,9 @@ int main(void)
   MX_IWDG_Init();
   /* USER CODE BEGIN 2 */
   bsp_log_init_result = BSPLogInit();
+  if (bsp_log_init_result == OK) {
+    LOG_INFO("视觉通信", "USART6初始化完成 波特率=115200 8N1 TX=PC6 RX=PC7");
+  }
   can_device_Init();
   DWT_Init(168);
   /* USER CODE END 2 */

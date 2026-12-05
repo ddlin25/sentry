@@ -13,6 +13,9 @@
  */
 err_t shoot_control_init(void);
 
+/** 获取已初始化的共享电机总线，供 CAN1 云台注册电机。 */
+dj_motor_bus_t* shoot_get_motor_bus(void);
+
 /**
  * @brief 初始化发射电机 PID 参数
  * @details 摩擦轮 M3508 单速度环；拨弹 M2006 速度位置双环

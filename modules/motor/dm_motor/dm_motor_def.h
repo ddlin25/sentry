@@ -11,6 +11,8 @@
  */
 #pragma once
 
+#include <stdbool.h>
+
 #include "main.h"
 
 /**
@@ -118,6 +120,8 @@ typedef struct {
 typedef struct {
   uint16_t id;         ///< 电机命令标准帧 ID（主控发送方向）
   uint16_t mst_id;     ///< 电机反馈标准帧 ID（主控接收方向）
+  volatile uint32_t last_feedback_tick; ///< 最近一次实时反馈到达时间
+  volatile bool feedback_valid;         ///< 是否已收到过实时反馈
   motor_fbpara_t para; ///< 最近一次实时反馈的解析结果
   motor_ctrl_t ctrl;   ///< 当前控制模式及目标值
   esc_inf_t tmp;       ///< 参数读取状态与驱动器寄存器镜像

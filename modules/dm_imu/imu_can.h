@@ -70,6 +70,8 @@ typedef struct {
   STM32CAN_t* can_;
   uint8_t can_id, mst_id;
   imu_t data;
+  volatile uint32_t last_euler_tick_ms;
+  volatile bool euler_valid_;
   bool online_;
   err_t init_error_;
   uint8_t raw_data[8];

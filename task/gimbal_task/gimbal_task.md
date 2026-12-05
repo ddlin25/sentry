@@ -30,5 +30,5 @@ void gimbal_task(void* argument) {
 
 ## 注意事项
 
-- `Gimbal_Mode()` 当前为空实现(TODO),云台控制逻辑尚未完成.
-- 云台电机(CAN1 上的 2 台 GM6020)的注册入口 `gimbal_control_init()` 尚无调用方,接入前需在 `can_device` 的注册流程中调用.
+- `Gimbal_Mode()` 控制 CAN1 上的小 yaw 1 号 GM6020;电机在 `can_device` 的注册流程中加入共享总线.
+- 当前 PID 类型和参数沿用云台模块已有配置,尚未进行实车整定.

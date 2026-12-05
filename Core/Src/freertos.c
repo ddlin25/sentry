@@ -26,6 +26,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "iwdg.h"
+#include "bsp_log.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -467,6 +468,8 @@ __weak void super_power_task(void *argument)
 __weak void vision_task(void *argument)
 {
   /* USER CODE BEGIN vision_task */
+  (void)argument;
+  LOG_WARN("视觉任务", "弱定义视觉任务正在运行，未发送USART6视觉帧");
   /* Infinite loop */
   for (;;) {
     osDelay(1);

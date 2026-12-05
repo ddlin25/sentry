@@ -103,6 +103,8 @@ static void dm_motor_dispatch_feedback(motor_num motor_index,
   }
 
   dm_motor_fbdata(&motor[motor_index], rx_data);
+  motor[motor_index].last_feedback_tick = HAL_GetTick();
+  motor[motor_index].feedback_valid = true;
   if (rx_data[2] == 0x33) {
     dm_motor_store_param_snapshot(motor_index, rx_data);
   }
@@ -128,20 +130,20 @@ void dm_motor_init(void) {
   memset(&motor[Motor6], 0, sizeof(motor[Motor6]));
   memset(dm_motor_param_snapshots, 0, sizeof(dm_motor_param_snapshots));
 
-  /****************** 电机 1：命令 0x10，反馈 0x20，TMAX 20 N·m ******************/
-  // 设置 Motor1 的通信标识、默认控制目标和 MIT 量化范围。
+  /****************** 电机 1：命令 0x10，反馈 0x20，TMAX 10 N·m ******************/
+  // 设置 Motor1 的通信标识、默认控制目标和 MIT 量化范围（与上位机配置保持一致）。
   motor[Motor1].id = 0x10;
   motor[Motor1].mst_id = 0x20;
   motor[Motor1].tmp.read_flag = 1;
-  motor[Motor1].ctrl.mode = pos_mode;
+  motor[Motor1].ctrl.mode = mit_mode;
   motor[Motor1].ctrl.vel_set = 0.0f;
   motor[Motor1].ctrl.pos_set = 0.0f;
   motor[Motor1].ctrl.cur_set = 0.0f;
   motor[Motor1].ctrl.kp_set = 0.0f;
   motor[Motor1].ctrl.kd_set = 0.0f;
-  motor[Motor1].tmp.PMAX = 3.141592f;
-  motor[Motor1].tmp.VMAX = 45.0f;
-  motor[Motor1].tmp.TMAX = 20.0f;
+  motor[Motor1].tmp.PMAX = 3.14159f;
+  motor[Motor1].tmp.VMAX = 30.0f;
+  motor[Motor1].tmp.TMAX = 10.0f;
   // 电机 2：命令 0x11，反馈 0x21，TMAX 40 N·m。
   motor[Motor2].id = 0x11;
   motor[Motor2].mst_id = 0x21;
@@ -155,19 +157,19 @@ void dm_motor_init(void) {
   motor[Motor2].tmp.PMAX = 3.141592f;
   motor[Motor2].tmp.VMAX = 45.0f;
   motor[Motor2].tmp.TMAX = 40.0f;
-  // 电机 3：命令 0x12，反馈 0x22，TMAX 40 N·m。
+  // 电机 3（CAN2 大 yaw 4310）：命令 0x12，反馈 0x22，MIT 模式，PMAX 12.5 rad，VMAX 30 rad/s，TMAX 10 N·m。
   motor[Motor3].id = 0x12;
   motor[Motor3].mst_id = 0x22;
   motor[Motor3].tmp.read_flag = 1;
-  motor[Motor3].ctrl.mode = pos_mode;
+  motor[Motor3].ctrl.mode = mit_mode;
   motor[Motor3].ctrl.vel_set = 0.0f;
   motor[Motor3].ctrl.pos_set = 0.0f;
   motor[Motor3].ctrl.cur_set = 0.0f;
   motor[Motor3].ctrl.kp_set = 0.0f;
   motor[Motor3].ctrl.kd_set = 0.0f;
-  motor[Motor3].tmp.PMAX = 3.141592f;
-  motor[Motor3].tmp.VMAX = 45.0f;
-  motor[Motor3].tmp.TMAX = 40.0f;
+  motor[Motor3].tmp.PMAX = 12.5f;
+  motor[Motor3].tmp.VMAX = 30.0f;
+  motor[Motor3].tmp.TMAX = 10.0f;
   // 电机 4：命令 0x13，反馈 0x23，VMAX 30 rad/s，TMAX 10 N·m。
   motor[Motor4].id = 0x13;
   motor[Motor4].mst_id = 0x23;
@@ -703,9 +705,6 @@ void dm_can1_rx_callback(STM32CAN_t *hcan,
   case 0x21:
     dm_motor_dispatch_feedback(Motor2, frame->data_);
     break;
-  case 0x22:
-    dm_motor_dispatch_feedback(Motor3, frame->data_);
-    break;
   case 0x23:
     dm_motor_dispatch_feedback(Motor4, frame->data_);
     break;
@@ -721,20 +720,32 @@ void dm_can1_rx_callback(STM32CAN_t *hcan,
 }
 
 /**
- * @brief 预留的第二路 CAN 接收回调。
+ * @brief CAN2 达妙电机接收订阅回调，路由 CAN2 上的大 yaw 电机反馈（0x22 -> Motor3）。
  * @param hcan 触发回调的 BSP CAN 设备。
  * @param frame 接收到的 CAN 帧。
  * @param context 订阅者上下文。
- *
- * 当前六个电机全部由 dm_can1_rx_callback() 处理，本占位函数不解析任何帧，便于后续
- * 扩展到第二路 CAN 时保持接口形式一致。
  */
 void dm_can2_rx_callback(STM32CAN_t *hcan,
                          const BSP_CAN_Frame_t *frame,
                          void *context) {
-  (void)hcan;
-  (void)frame;
   (void)context;
+
+  ASSERT(hcan != NULL);
+  ASSERT(frame != NULL);
+  if ((hcan == NULL) || (frame == NULL) ||
+      (frame->ide_ != CAN_ID_STD) ||
+      (frame->rtr_ != CAN_RTR_DATA) ||
+      (frame->size_ != BSP_CAN_DATA_SIZE)) {
+    return;
+  }
+
+  switch (frame->id_) {
+  case 0x22:
+    dm_motor_dispatch_feedback(Motor3, frame->data_);
+    break;
+  default:
+    break;
+  }
 }
 
 /**
@@ -742,12 +753,17 @@ void dm_can2_rx_callback(STM32CAN_t *hcan,
  * @param can 已完成 STM32CAN_Init() 的 CAN 设备对象。
  * @return can 为 NULL 时返回 PTR_NULL；否则返回 STM32CAN_SubscribeRx() 的结果。
  *
- * 本函数只注册订阅关系，不负责初始化或启动 CAN 外设。应用层应在 CAN 设备初始化后、
+ * 按逻辑 CAN 编号自动绑定 CAN1 或 CAN2 对应的接收回调。应用层应在 CAN 设备初始化后、
  * 接收中断开始工作前调用一次，避免重复占用订阅槽位。
  */
 err_t dm_motor_attach_can(STM32CAN_t *can) {
   if (can == NULL) {
     return PTR_NULL;
   }
+#ifdef CAN2
+  if (can->id_ == BSP_CAN2) {
+    return STM32CAN_SubscribeRx(can, dm_can2_rx_callback, NULL);
+  }
+#endif
   return STM32CAN_SubscribeRx(can, dm_can1_rx_callback, NULL);
 }

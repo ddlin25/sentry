@@ -1,5 +1,6 @@
 #include "imu_can.h"
 #include "convert.h"
+#include "main.h"
 #include <string.h>
 
 
@@ -15,6 +16,10 @@ static void IMUCAN_RxCallback(STM32CAN_t *can, const BSP_CAN_Frame_t *frame,
       (frame->rtr_ != CAN_RTR_DATA) || (frame->size_ != 8u) ||
       (frame->id_ != self->mst_id))
     return;
+  if (frame->data_[0] == EULER_DATA) {
+    self->last_euler_tick_ms = HAL_GetTick();
+    self->euler_valid_ = true;
+  }
   memcpy(frame_buffer_, frame->data_, sizeof(frame_buffer_));
   frame_ready_ = true;
   if (self->thread_alert != NULL) {

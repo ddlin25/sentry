@@ -133,6 +133,8 @@ err_t shoot_control_init(void) {
   return OK;
 }
 
+dj_motor_bus_t* shoot_get_motor_bus(void) { return &shoot_bus; }
+
 void shoot_speed_pid_init(void) {
   // 初始化左摩擦轮电机速度 PID 参数（M3508 单速度环）
   PIDInit(&pid_speed[0], 10.0f, 0.0f, 0.0f, 12000.0f, 3000.0f, 0.0f,
@@ -223,7 +225,11 @@ static void shoot_stop(void) {
     return;
   }
 
-  const err_t err_1ff = dj_motor_zero_and_flush(&shoot_bus, DJ_MOTOR_GROUP_1FF);
+  /* 0x1FF 还包含小 yaw GM6020，停发射机构时只能清零自己的摩擦轮槽位。 */
+  (void)dj_motor_set_command(&shoot_motors[0], 0);
+  (void)dj_motor_set_command(&shoot_motors[1], 0);
+  const err_t err_1ff =
+      dj_motor_force_flush_group(&shoot_bus, DJ_MOTOR_GROUP_1FF);
   if (err_1ff != last_stop_err_1ff) {
     if (err_1ff != OK) {
       LOG_ERROR("发射计算", "CAN1 摩擦轮停机帧发送失败 group=0x1FF err=%d",
